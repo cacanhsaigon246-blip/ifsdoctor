@@ -10,7 +10,7 @@ was never added. `ifsdoctor` reads the buildfile on the host and reports those
 problems in under a second, with the file, line, column and a suggested fix,
 before you build anything.
 
-It runs on Linux, macOS and Windows, needs only Python 3.9+ and has no
+It runs on Linux, macOS and Windows, needs only Python 3.10+ and has no
 dependencies. It targets QNX SDP 8.0 (QNX Everywhere) buildfiles for
 `x86_64` and `aarch64le`.
 

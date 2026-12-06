@@ -7,7 +7,7 @@ name = "ifsdoctor"
 version = "0.1.0"
 description = "Static checker and auto-fixer for QNX 8.0 mkifs buildfiles"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = {text = "MIT"}
 keywords = ["qnx", "mkifs", "buildfile", "embedded", "linter", "sarif"]
 classifiers = [
