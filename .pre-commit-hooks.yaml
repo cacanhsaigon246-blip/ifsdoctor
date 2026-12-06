@@ -1,0 +1,5 @@
+- id: ifsdoctor
+  name: ifsdoctor (QNX buildfile check)
+  entry: ifsdoctor check
+  language: python
+  files: \.(build|bld)$

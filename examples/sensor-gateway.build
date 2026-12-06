@@ -1,0 +1,22 @@
+# Sensor gateway image: a TLS client that forwards readings over io-sock.
+# Shows ifsdoctor finding missing shared libraries and a wrong-architecture binary.
+[virtual=x86_64,multiboot] .bootstrap = {
+    startup-x86
+    PATH=/proc/boot procnto-smp-instr
+}
+
+[+script] .script = {
+    slogger2 &
+    io-sock &
+    waitfor /dev/socket 10
+    sensor-gw --upstream https://example.invalid/ingest &
+    telemetryd &
+}
+
+ldqnx-64.so.2
+libc.so.6
+libslog2.so.1
+slogger2
+io-sock
+sensor-gw
+telemetryd

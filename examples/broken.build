@@ -1,0 +1,21 @@
+# A buildfile with the mistakes that usually cost a boot cycle to find.
+[image=0x00110000]
+[virtual=aarch64,multiboot] .bootstrap = {
+    PATH=/proc/boot procnto-smp-instr -v
+}
+
+[+script] .script = {
+    slogger2 &
+    waitfor /dev/slog
+    io-sock -m phy &
+    [pri=300r] ksh &
+    procmgr_symlink /dev/null
+}
+
+[uid=0] [gid=0] libc.so.6
+[perms = 0755] slogger2
+io-sock# network stack
+ksh
+[perm=0644] uname
+ksh
+/etc/hosts=${ETC_DIR}/hosts

@@ -1,0 +1,33 @@
+name: ifsdoctor
+description: Check QNX 8.0 mkifs buildfiles and upload findings as SARIF code-scanning alerts
+branding:
+  icon: check-circle
+  color: blue
+inputs:
+  buildfiles:
+    description: Space-separated buildfile paths or globs
+    required: true
+  qnx-target:
+    description: Path to a QNX target tree (QNX_TARGET). Leave empty to run syntax and script checks only.
+    required: false
+    default: ""
+  args:
+    description: Extra arguments for ifsdoctor check
+    required: false
+    default: ""
+  sarif:
+    description: Write SARIF to this file (upload it with github/codeql-action/upload-sarif)
+    required: false
+    default: ifsdoctor.sarif
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python3 -m pip install --quiet "${{ github.action_path }}"
+    - shell: bash
+      run: |
+        target_args=()
+        if [ -n "${{ inputs.qnx-target }}" ]; then target_args=(--qnx-target "${{ inputs.qnx-target }}"); fi
+        ifsdoctor check ${{ inputs.buildfiles }} "${target_args[@]}" ${{ inputs.args }} -f sarif -o "${{ inputs.sarif }}" || status=$?
+        ifsdoctor check ${{ inputs.buildfiles }} "${target_args[@]}" ${{ inputs.args }} --no-source || true
+        exit ${status:-0}
