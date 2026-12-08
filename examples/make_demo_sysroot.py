@@ -45,6 +45,8 @@ def make(root: str) -> str:
             ("pipe", ["libc.so.6"]),
             ("io-sock", ["libsocket.so.4", "libc.so.6"]),
             ("devb-eide", ["libc.so.6"]),
+            ("random", ["libc.so.6"]),
+            ("secpolpush", ["libc.so.6"]),
         ]:
             elfgen.write(os.path.join(base, "sbin", name), cpu, exe=True, needed=needed,
                          interp=LD)
@@ -55,6 +57,7 @@ def make(root: str) -> str:
             ("pidin", ["libc.so.6"]),
             ("ping", ["libsocket.so.4", "libc.so.6"]),
             ("uname", ["libc.so.6"]),
+            ("on", ["libc.so.6"]),
         ]:
             elfgen.write(os.path.join(base, "bin", name), cpu, exe=True, needed=needed,
                          interp=LD)
@@ -63,6 +66,11 @@ def make(root: str) -> str:
     # an aarch64 binary dropped into the x86_64 tree, a classic copy mistake
     elfgen.write(os.path.join(root, "x86_64", "usr", "bin", "telemetryd"), "aarch64le",
                  exe=True, needed=["libc.so.6"], interp=LD)
+    # placeholder for a policy compiled with 'secpolcompile' (not a real policy)
+    pol = os.path.join(root, "policy")
+    os.makedirs(pol, exist_ok=True)
+    with open(os.path.join(pol, "secpol.bin"), "wb") as f:
+        f.write(b"placeholder: compile your policy with secpolcompile -o secpol.bin\n")
     return root
 
 

@@ -76,7 +76,8 @@ def test_script_internal_commands(run):
                              "    waitfor /dev/slog soon\n    procmgr_symlink /a\n"
                              "    reopen /dev/ser1 5 x\n    display_msg hello world")
     _res, rules = run(text)
-    assert rules == ["IFS021"] * 4
+    # IFS025: nothing starts a serial driver before 'reopen /dev/ser1'
+    assert sorted(rules) == ["IFS021"] * 4 + ["IFS025"]
 
 
 def test_script_modifiers_validated(run):

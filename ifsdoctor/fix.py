@@ -6,6 +6,7 @@ import re
 
 from .parser import find_comment, leading_groups
 
+HEADER = "# Added by ifsdoctor fix: files required by binaries in this image"
 FIXABLE = {"IFS002", "IFS003", "IFS006", "IFS007", "IFS010", "IFS012", "IFS013"}
 
 
@@ -46,9 +47,19 @@ def apply(text: str, diagnostics: list) -> str:
     if additions:
         if out and not out.endswith("\n"):
             out += "\n"
-        out += "\n# Added by ifsdoctor fix: files required by binaries in this image\n"
+        if not _ends_with_fix_block(out):
+            out += "\n" + HEADER + "\n"
         out += "".join(a + "\n" for a in additions)
     return out
+
+
+def _ends_with_fix_block(text: str) -> bool:
+    """True when the file ends with the block an earlier fix pass appended."""
+    i = text.rfind(HEADER)
+    if i < 0:
+        return False
+    tail = text[i + len(HEADER):].strip("\n").splitlines()
+    return all(t.strip() and not t.lstrip().startswith("#") for t in tail)
 
 
 def _fix_brackets(line: str) -> str:

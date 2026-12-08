@@ -124,6 +124,16 @@ def main(argv=None) -> int:
                 old = fh.read()
             own = [d for d in res.diagnostics if d.file == path]
             new = fixmod.apply(old, own)
+            # Libraries added by the fix can need further libraries (libssl needs
+            # libcrypto): check the fixed text again until nothing is missing.
+            for _ in range(8):
+                again = check_file(path, _options(ns), text=new)
+                more = [d for d in again.diagnostics if d.file == path
+                        and d.rule in ("IFS012", "IFS013")]
+                nxt = fixmod.apply(new, more) if more else new
+                if nxt == new:
+                    break
+                new = nxt
             if new == old:
                 continue
             changed += 1

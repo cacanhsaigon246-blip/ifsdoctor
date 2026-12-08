@@ -216,6 +216,7 @@ def _check_duplicates(bf: Buildfile, d: list) -> None:
 def _check_scripts(bf: Buildfile, d: list) -> None:
     names = {e.basename for e in bf.entries}
     targets = {e.target for e in bf.entries}
+    seq: list = []   # every startup-script command, in boot order
     for e in bf.entries:
         if e.kind != "inline" or e.attrs.get("script") is not True:
             continue
@@ -246,12 +247,18 @@ def _check_scripts(bf: Buildfile, d: list) -> None:
                 words.pop(0)
             if not words:
                 continue
+            bg = False
             if words[-1] == "&":
                 words.pop()
+                bg = True
             elif words[-1].endswith("&"):
                 words[-1] = words[-1][:-1]
+                bg = True
+            if not words:
+                continue
             cmd, args = words[0], words[1:]
             col = rest_col + 1
+            seq.append(ScriptCmd(cmd, args, e.file, ln, col, bg))
             if cmd in INTERNAL_COMMANDS:
                 _check_internal(cmd, args, e.file, ln, col, d)
                 continue
@@ -268,6 +275,122 @@ def _check_scripts(bf: Buildfile, d: list) -> None:
                 d.append(Diagnostic("IFS009", f"command '{cmd}' is not in the image; add it "
                                     "to the buildfile or mark the line [+external]", e.file,
                                     ln, col, fix=f"add '{cmd}' to the buildfile"))
+    _check_boot_order(seq, d)
+    _check_security_policy(seq, targets, d)
+
+
+@dataclass
+class ScriptCmd:
+    cmd: str
+    args: list
+    file: str
+    line: int
+    col: int
+    background: bool
+
+
+# Resource managers that register well-known paths, by path prefix. Used to check
+# that a 'waitfor' or 'reopen' comes after the server that creates the path.
+_PROVIDERS = [
+    (("/dev/ser",), lambda c: c.startswith("devc-ser"), "devc-ser*"),
+    (("/dev/con",), lambda c: c.startswith("devc-con"), "devc-con*"),
+    (("/dev/ttyp", "/dev/ptyp"), lambda c: c == "devc-pty", "devc-pty"),
+    (("/dev/slog",), lambda c: c == "slogger2", "slogger2"),
+    (("/dev/pipe",), lambda c: c == "pipe", "pipe"),
+    (("/dev/random", "/dev/urandom"), lambda c: c == "random", "random"),
+    (("/dev/socket",), lambda c: c == "io-sock" or c.startswith("io-pkt"), "io-sock"),
+    (("/dev/hd", "/dev/cd"), lambda c: c.startswith("devb-"), "devb-*"),
+]
+# 'on' options that take a value (on -T type, on -u user, ...)
+_ON_VALUE_OPTS = {"-A", "-C", "-f", "-n", "-p", "-R", "-t", "-T", "-u", "-W"}
+SECPOL_PATH = "/proc/boot/secpol.bin"
+
+
+def _unwrap_on(c: ScriptCmd) -> tuple:
+    """For 'on [opts] cmd ...' return (cmd, security type or None); else (c.cmd, None)."""
+    if c.cmd != "on":
+        return c.cmd.rsplit("/", 1)[-1], None
+    typ, i, a = None, 0, c.args
+    while i < len(a) and a[i].startswith("-"):
+        opt = a[i]
+        if opt in _ON_VALUE_OPTS and i + 1 < len(a):
+            if opt == "-T":
+                typ = a[i + 1]
+            i += 2
+            continue
+        if opt.startswith("-T") and len(opt) > 2:
+            typ = opt[2:]
+        i += 1
+    return (a[i].rsplit("/", 1)[-1] if i < len(a) else "on"), typ
+
+
+def _provider_for(path: str):
+    for prefixes, match, label in _PROVIDERS:
+        if any(path == p or (path.startswith(p) and path[len(p):len(p) + 1] in
+                             "0123456789/.") for p in prefixes):
+            return match, label
+    return None
+
+
+def _check_boot_order(seq: list, d: list) -> None:
+    started = [_unwrap_on(c)[0] for c in seq]
+    for i, c in enumerate(seq):
+        if c.cmd not in ("waitfor", "reopen") or not c.args:
+            continue
+        path = c.args[0]
+        prov = _provider_for(path)
+        if not prov:
+            continue
+        match, label = prov
+        if any(match(name) for name in started[:i]):
+            continue
+        later = next((j for j in range(i + 1, len(seq)) if match(started[j])), None)
+        if later is not None:
+            p = seq[later]
+            d.append(Diagnostic(
+                "IFS024", f"'{c.cmd} {path}' runs before '{started[later]}' (line {p.line}), "
+                "the resource manager that registers it; the script waits the full timeout "
+                "and goes on without the device", c.file, c.line, c.col,
+                fix=f"move this line after '{started[later]} &'",
+                related=[(p.file, p.line, "resource manager started here")]))
+        else:
+            d.append(Diagnostic(
+                "IFS025", f"nothing started before '{c.cmd} {path}' registers '{path}' "
+                f"(expected {label}); if a custom driver provides it, disable IFS025 "
+                "on this line", c.file, c.line, c.col))
+
+
+def _check_security_policy(seq: list, targets: set, d: list) -> None:
+    pushed = None
+    for c in seq:
+        name, typ = _unwrap_on(c)
+        if name == "secpolpush" and pushed is None:
+            pushed = c
+            arg = next((a for a in c.args if not a.startswith("-")), None)
+            if arg and arg != SECPOL_PATH:
+                d.append(Diagnostic(
+                    "IFS027", f"secpolpush loads '{arg}'; other components read the policy "
+                    f"from {SECPOL_PATH}, so it must be placed there", c.file, c.line, c.col,
+                    fix=f"put the compiled policy at {SECPOL_PATH} and run plain 'secpolpush'"))
+            elif SECPOL_PATH.strip("/") not in targets:
+                d.append(Diagnostic(
+                    "IFS026", f"secpolpush loads {SECPOL_PATH}, which is not in the image",
+                    c.file, c.line, c.col,
+                    fix="add 'secpol.bin=<policy compiled with secpolcompile>' to the "
+                    "buildfile"))
+            continue
+        if typ is not None and pushed is None:
+            d.append(Diagnostic(
+                "IFS028", f"'on -T {typ}' runs before any 'secpolpush'; security types "
+                "are looked up in the pushed policy", c.file, c.line, c.col,
+                fix="run 'secpolpush' earlier in the startup script"))
+        elif pushed is not None and c.background and typ is None and \
+                c.cmd not in INTERNAL_COMMANDS:
+            d.append(Diagnostic(
+                "IFS029", f"'{name}' keeps running after the policy is pushed but has no "
+                "security type, so the policy does not fully control it",
+                c.file, c.line, c.col, fix=f"start it with 'on -T <type> {name} ...'",
+                related=[(pushed.file, pushed.line, "policy pushed here")]))
 
 
 def _runtime_symlinks(bf: Buildfile) -> set:

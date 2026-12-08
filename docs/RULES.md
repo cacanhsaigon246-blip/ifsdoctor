@@ -29,6 +29,12 @@ Every finding has a stable ID. Disable one with `--disable IFS0xx` or with a
 | IFS021 | `script-internal-usage` | error | Internal script command used incorrectly |
 | IFS022 | `not-executable` | warning | Executable without execute permission |
 | IFS023 | `no-startup-script` | warning | Bootable image has no startup script |
+| IFS024 | `waitfor-before-provider` | warning | waitfor/reopen runs before the resource manager that registers the path |
+| IFS025 | `waitfor-no-provider` | info | Nothing in the startup script registers the awaited path |
+| IFS026 | `secpol-file-missing` | error | secpolpush runs but /proc/boot/secpol.bin is not in the image |
+| IFS027 | `secpol-nondefault-path` | warning | secpolpush is given a policy outside /proc/boot/secpol.bin |
+| IFS028 | `type-before-policy` | warning | 'on -T type' is used before the security policy is pushed |
+| IFS029 | `untyped-under-policy` | info | Long-running process started without a security type after secpolpush |
 
 ### IFS000 `host-checks-skipped`
 
@@ -125,4 +131,28 @@ perms= removes the execute bits from an ELF executable, so it cannot be started 
 ### IFS023 `no-startup-script`
 
 Without a [+script] file nothing is started after procnto, so the target boots to an idle kernel.
+
+### IFS024 `waitfor-before-provider`
+
+On QNX a device path such as /dev/ser1 or /dev/socket exists only after the resource manager that owns it (devc-ser8250, io-sock, ...) has attached it to the path manager. A 'waitfor' or 'reopen' placed before that server is started blocks for its whole timeout and then the script goes on without the device. Start the resource manager first, then wait for its path.
+
+### IFS025 `waitfor-no-provider`
+
+The script waits for a well-known path (for example /dev/ser1), but no resource manager that registers it is started before. If a custom driver provides the path, silence the line with '# ifsdoctor: disable=IFS025'.
+
+### IFS026 `secpol-file-missing`
+
+secpolpush pushes the compiled security policy to procnto from /proc/boot/secpol.bin. Compile the policy on the host with secpolcompile and add it to the image (secpol.bin=path/to/secpol.bin).
+
+### IFS027 `secpol-nondefault-path`
+
+The QNX 8.0 secpolpush reference says the policy file must be at /proc/boot/secpol.bin, because other components keep reading it after it has been pushed.
+
+### IFS028 `type-before-policy`
+
+'on -T' looks the type up in the security policy. Run 'secpolpush' earlier in the startup script than any command started with a security type.
+
+### IFS029 `untyped-under-policy`
+
+Processes started from the startup script without an explicit type run with type 0 and only the default abilities; the policy does not fully control them. Start servers that keep running with 'on -T <type>'.
 

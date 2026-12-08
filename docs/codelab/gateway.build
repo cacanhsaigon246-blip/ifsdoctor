@@ -1,0 +1,37 @@
+# gateway.build: reference solution of docs/CODELAB.md (QNX 8.0, QEMU x86_64)
+[virtual=x86_64,multiboot] .bootstrap = {
+    startup-x86 -D8250
+    PATH=/proc/boot:/bin LD_LIBRARY_PATH=/proc/boot:/usr/lib procnto-smp-instr -v
+}
+
+[+script] .script = {
+    secpolpush
+    on -T slogger_t slogger2 &
+    waitfor /dev/slog 5
+    on -T serial_t devc-ser8250 -e -b115200 &
+    waitfor /dev/ser1 5
+    reopen /dev/ser1
+    on -T net_t io-sock &
+    waitfor /dev/socket 10
+    on -T gateway_t sensor-gw --upstream https://example.invalid/ingest &
+    [+session] ksh &   # ifsdoctor: disable=IFS029  (development console)
+}
+
+# compiled security policy; secpolpush reads it from /proc/boot/secpol.bin
+secpol.bin=policy/secpol.bin
+
+libc.so.6
+slogger2
+ksh
+secpolpush
+on
+devc-ser8250
+io-sock
+sensor-gw
+
+# Added by ifsdoctor fix: files required by binaries in this image
+libslog2.so.1
+/usr/lib/ldqnx-64.so.2=ldqnx-64.so.2
+libsocket.so.4
+libssl.so.3
+libcrypto.so.3

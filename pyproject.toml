@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ifsdoctor"
-version = "0.1.0"
+version = "0.2.0"
 description = "Static checker and auto-fixer for QNX 8.0 mkifs buildfiles"
 readme = "README.md"
 requires-python = ">=3.10"

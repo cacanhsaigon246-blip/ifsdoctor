@@ -14,6 +14,11 @@ It runs on Linux, macOS and Windows, needs only Python 3.10+ and has no
 dependencies. It targets QNX SDP 8.0 (QNX Everywhere) buildfiles for
 `x86_64` and `aarch64le`.
 
+**New to QNX images? Start with the codelab:**
+[Build a QNX 8.0 boot image that boots the first time](docs/CODELAB.md),
+a 30-minute step-by-step tutorial that writes a buildfile for a sensor gateway
+with a serial console, networking and a security policy, and checks each step.
+
 ```text
 $ ifsdoctor check examples/sensor-gateway.build --qnx-target $QNX_TARGET
 examples/sensor-gateway.build:19:1: error[IFS013] 'slogger2' needs runtime linker '/usr/lib/ldqnx-64.so.2', which is not in the image
@@ -32,7 +37,7 @@ examples/sensor-gateway.build:22:1: error[IFS020] 'telemetryd' is aarch64, image
 
 ## What it checks
 
-24 rules in three layers. The full list with explanations is in
+30 rules in four layers. The full list with explanations is in
 [docs/RULES.md](docs/RULES.md); `ifsdoctor explain IFS012` prints one.
 
 **Buildfile syntax** (no SDP needed)
@@ -64,6 +69,18 @@ examples/sensor-gateway.build:22:1: error[IFS020] 'telemetryd' is aarch64, image
 
 ELF files are read by a small built-in parser, so no binutils for the
 target are required.
+
+**QNX runtime behaviour** (no SDP needed)
+- `waitfor` / `reopen` placed before the resource manager that registers the
+  path (`waitfor /dev/ser1` before `devc-ser8250 &`), which costs the whole
+  timeout at every boot and leaves the script without the device
+- well-known paths (`/dev/ser*`, `/dev/socket`, `/dev/hd*`, ...) awaited with no
+  resource manager started for them
+- `secpolpush` without the compiled policy at `/proc/boot/secpol.bin`, or with
+  a policy somewhere else
+- `on -T type` used before the security policy is pushed
+- long-running servers started without a security type once a policy is in
+  force (they run as type 0, outside the policy)
 
 ## Install
 
@@ -139,6 +156,7 @@ ifsdoctor check examples/qemu-x86_64.build    --qnx-target demo-target   # clean
 ifsdoctor check examples/sensor-gateway.build --qnx-target demo-target   # library problems
 ifsdoctor check examples/broken.build         --qnx-target demo-target   # syntax problems
 ifsdoctor fix   examples/broken.build         --qnx-target demo-target   # the fixes
+ifsdoctor check examples/secure-gateway.build --qnx-target demo-target -s demo-target  # policy + typed servers, clean
 ```
 
 With the SDP installed, point `--qnx-target` (or `QNX_TARGET`) at the real
@@ -151,7 +169,7 @@ pip install pytest
 python3 -m pytest -q
 ```
 
-The suite builds the synthetic target tree in a temporary directory and covers
+The suite (58 tests) builds the synthetic target tree in a temporary directory and covers
 the parser, every rule, the three report formats, `fix`, `ls` and `graph`.
 
 ## How it works
@@ -161,8 +179,10 @@ the parser, every rule, the three report formats, `fix`, `ls` and `graph`.
    attributes, `target=host` mappings, inline files with `\}` escapes, `prefix=`,
    `[+include]` and `${VAR}` expansion. Every entry keeps its source position.
 2. **Checks** (`ifsdoctor/checks.py`) run over the entry list: structure, values,
-   duplicates, startup-script commands, then (when a target tree is known)
-   host resolution with the mkifs search order and ELF analysis.
+   duplicates, startup-script commands, the order of resource managers and
+   `waitfor`, the security-policy setup (`secpolpush`, `on -T`), then (when a
+   target tree is known) host resolution with the mkifs search order and ELF
+   analysis.
 3. **ELF reader** (`ifsdoctor/elf.py`) reads `PT_INTERP`, `DT_NEEDED` and
    `DT_SONAME` from 32/64-bit, little/big-endian files with `struct` only.
 4. **Reports** (`ifsdoctor/report.py`) as compiler-style text, JSON or SARIF 2.1.0.
